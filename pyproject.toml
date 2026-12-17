@@ -1,6 +1,6 @@
 [project]
 name = "diemsim"
-version = "0.0.8"
+version = "0.0.9"
 description = "A Python Library Implementing Dimension Insensitive Euclidean Metric (DIEM)"
 authors = [
     {name = "Boddu Sri Pavan", email= "boddusripavan111@gmail.com"},
@@ -8,9 +8,9 @@ authors = [
 ]
 license = {text = "MIT"}
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.13"
 dependencies = [
-    "numpy >=1.23.5, <2.0.0"
+    "numpy >=2.4.0"
 ]
 classifiers = [
     "Programming Language :: Python :: 3",
