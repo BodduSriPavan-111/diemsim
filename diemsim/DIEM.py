@@ -47,7 +47,7 @@ class DIEM:
     def __init__( 
                     self, N: int = None, maxV: float = 1, minV: float = 0, n_iter: int = int(1e5),
                     exp_center: float= None, vard: float= None, std_one: float= None, orth_med: float= None, 
-                    min_DIEM: float= None, max_DIEM: float= None
+                    min_DIEM: float= None, max_DIEM: float= None, memory_efficient: bool= False
                 ) -> None:
         """
         Initialize attributes.
@@ -78,7 +78,10 @@ class DIEM:
 
         else:
             # Initialize required stats to calculate DIEM
-            self.stats= self.compact_vectorized_DIEM_Stat(N= self.N, maxV= self.maxV, minV= self.minV, n_iter= self.n_iter)
+            if memory_efficient:
+                self.stats= self.memory_efficient_DIEM_Stat(N= self.N, maxV= self.maxV, minV= self.minV, n_iter= self.n_iter)
+            else:
+                self.stats= self.compact_vectorized_DIEM_Stat(N= self.N, maxV= self.maxV, minV= self.minV, n_iter= self.n_iter)
             self.exp_center= self.stats["exp_center"]
             self.vard= self.stats["vard"]
             self.min_DIEM= self.stats["min_DIEM"]
