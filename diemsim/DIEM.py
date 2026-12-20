@@ -7,6 +7,7 @@ Last Modified: 07-05-2025
 """
 
 # Import necessary library/ libraries
+import gc
 from typing import Union
 import numpy as np
 
@@ -43,7 +44,11 @@ class DIEM:
     sim : Computes DIEM value between any two given embeddings of dimension 'N'.
     norm_sim: Computes normalized DIEM value in the range [0,1] between any two given embeddings of dimension 'N'.
     """
-    def __init__( self, N: int = None, maxV: float = 1, minV: float = 0, n_iter: int = int(1e5) ):
+    def __init__( 
+                    self, N: int = None, maxV: float = 1, minV: float = 0, n_iter: int = int(1e5),
+                    exp_center: float= None, vard: float= None, std_one: float= None, orth_med: float= None, 
+                    min_DIEM: float= None, max_DIEM: float= None
+                ) -> None:
         """
         Initialize attributes.
         """
@@ -52,16 +57,38 @@ class DIEM:
         self.minV= minV
         self.n_iter= n_iter
 
-        # Initialize required stats to calculate DIEM
-        self.stats= self.compact_vectorized_DIEM_Stat(N= self.N, maxV= self.maxV, minV= self.minV, n_iter= self.n_iter)
-        self.exp_center= self.stats["exp_center"]
-        self.vard= self.stats["vard"]
-        self.min_DIEM= self.stats["min_DIEM"]
-        self.max_DIEM= self.stats["max_DIEM"]
+        # These are assigned if received directly from user
+        # USe case: Assume, if user did some experiments in the past, as randomness is there in computing these values,
+        # the old values can be directly set using these attributes
+        flag= None not in (exp_center, vard, std_one, orth_med, min_DIEM, max_DIEM )
+        
+        if flag:
+            self.exp_center= exp_center 
+            self.vard= vard
+            self.min_DIEM= min_DIEM
+            self.max_DIEM= max_DIEM
+            self.stats= {
+                            'exp_center': exp_center,
+                            'vard': vard,
+                            'std_one': std_one,
+                            'orth_med': orth_med,
+                            'min_DIEM': min_DIEM,
+                            'max_DIEM': max_DIEM
+                        }
+
+        else:
+            # Initialize required stats to calculate DIEM
+            self.stats= self.compact_vectorized_DIEM_Stat(N= self.N, maxV= self.maxV, minV= self.minV, n_iter= self.n_iter)
+            self.exp_center= self.stats["exp_center"]
+            self.vard= self.stats["vard"]
+            self.min_DIEM= self.stats["min_DIEM"]
+            self.max_DIEM= self.stats["max_DIEM"]
 
     def compact_vectorized_DIEM_Stat(self, N: int, maxV: float, minV: float, n_iter: int = int(1e5)) -> dict:
         """
         Computes required stats to calculate DIEM.
+        Note: This can crash memory (we observed when N is 1152 and n_iter is 1000)
+        'memory_efficient_DIEM_Stat' is recommended for higher value computation
 
         Parameters
         ----------
@@ -122,7 +149,48 @@ class DIEM:
                 "min_DIEM": -(rv_factor * exp_center),
                 "max_DIEM": rv_factor * (np.sqrt(N) * range_factor - exp_center)
                 }
+
+    def memory_efficient_DIEM_Stat(self, N: int, maxV: float, minV: float, n_iter: int = int(1e5)) -> dict:
+        """
+        Works same as 'compact_vectorized_DIEM_Stat()' 
+        Too much memory spikes and crashes are significantly less but comparitively slower
+        """
+
+        # Calculate 'range_factor' only once to eliminate computation redundancy
+        range_factor = maxV - minV
+
+        # Generate two uniform distributions with 'n_iter' no.of samples each of 'N' dimension
+        a, b = range_factor * np.random.rand(n_iter, N, 1) + minV, range_factor * np.random.rand(n_iter, N, 1) + minV
+
+        # Calculate difference between corresponding vector embeddings
+        difference= a[:, :, 0] - b[:, :, 0]
+
+        d= np.sqrt(np.sum(difference ** 2, axis=1))
+        exp_center= np.median(d)
+        vard= np.var(d)         # 'vard' stores variance of Euclidean distirbution.
+
+        gc.collect()
+
+        dort= []
+
+        for iteration in range(n_iter):
+                
+            svd_out= np.linalg.svd(a[iteration].T, full_matrices=True)
+            z= a[iteration][:, 0]-svd_out[2][np.sum(svd_out[1] > np.amax(svd_out[1]) * np.finfo(svd_out[1].dtype).eps * N, dtype=int):,:].T.conj()[:, 0].reshape(-1, 1)[:, 0]
+            dort.append( np.sqrt(np.dot(z, z)) )
+        
+        # Compute 'rv_factor' only once to eliminate computation redundancy
+        rv_factor= range_factor/ vard
+
+        gc.collect()
+
+        return {"exp_center": exp_center, "vard": vard, "std_one": np.std(rv_factor * (d - exp_center)),
+                "orth_med": rv_factor * (np.median(dort) - exp_center),
+                "min_DIEM": -(rv_factor * exp_center),
+                "max_DIEM": rv_factor * (np.sqrt(N) * range_factor - exp_center)
+                }
     
+
     def check_inputs(self, x: Union[tuple, list, np.ndarray], y: Union[tuple, list, np.ndarray]) -> float:
         """
             Function to convert inputs into 'np.array' and check shapes before computation of DIEM value.
