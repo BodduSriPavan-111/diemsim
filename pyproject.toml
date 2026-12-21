@@ -1,6 +1,6 @@
 [project]
 name = "diemsim"
-version = "0.1.0"
+version = "0.1.1"
 description = "A Python Library Implementing Dimension Insensitive Euclidean Metric (DIEM)"
 authors = [
     {name = "Boddu Sri Pavan", email= "boddusripavan111@gmail.com"},
